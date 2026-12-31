@@ -11,41 +11,50 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
+      - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Install Java 21
+      - name: Java 21
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
 
-      - name: Extract mod source
+      - name: Find and extract ZIP
         run: |
-          unzip -o fortune-wheel-neoforge-1.21.1-source.zip -d source
+          ZIP=$(find . -type f -iname '*fortune*wheel*.zip' | head -n 1)
+
+          if [ -z "$ZIP" ]; then
+            echo "ERROR: ZIP archive not found!"
+            echo "Repository files:"
+            find . -maxdepth 4 -type f
+            exit 1
+          fi
+
+          echo "Found archive: $ZIP"
+          mkdir -p source
+          unzip -o "$ZIP" -d source
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.12'
 
-      - name: Find project
-        id: project
+      - name: Build mod
         run: |
           DIR=$(find source -name settings.gradle -not -path '*/.gradle/*' -printf '%h\n' | head -n 1)
+
           if [ -z "$DIR" ]; then
-            echo "Gradle project not found!"
+            echo "ERROR: settings.gradle not found!"
+            find source -maxdepth 5 -type f
             exit 1
           fi
-          echo "dir=$DIR" >> "$GITHUB_OUTPUT"
 
-      - name: Compile mod
-        run: |
-          gradle -p "${{ steps.project.outputs.dir }}" build --no-daemon
+          gradle -p "$DIR" build --no-daemon
 
-      - name: Upload compiled JAR
+      - name: Upload JAR
         uses: actions/upload-artifact@v4
         with:
-          name: Fortune-Wheel-NeoForge-1.21.1
+          name: Fortune-Wheel-1.21.1
           path: source/**/build/libs/*.jar
           if-no-files-found: error
